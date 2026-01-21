@@ -4,6 +4,16 @@
 
 This project is a complete IoT sensor monitoring system developed for the **ICT Agri Exercise 2025** class assignment. The system reads temperature and humidity data from a DHT22 sensor connected to a Raspberry Pi 4, processes the data through an automation workflow, stores it in a time-series database, and visualizes it in real-time dashboards.
 
+**Key Features:**
+- 🌡️ **Real-time Sensor Monitoring**: DHT22 temperature and humidity data collection
+- 📊 **Data Visualization**: Grafana dashboards with time-series graphs and gauges
+- 🤖 **AI-Powered Query Bot**: Telegram bot using Ollama AI for natural language data queries
+- 🔄 **Automated Workflow**: Node-RED automation for data processing and bot responses
+- 💾 **Time-Series Storage**: InfluxDB for efficient sensor data storage
+- 📱 **Mobile Access**: Query sensor data anywhere via Telegram (@ictagri2025_bot)
+
+The system integrates **Ollama AI (qwen2.5:7b-instruct)** to enable users to query historical sensor data using natural language through a Telegram bot, eliminating the need to learn database query languages.
+
 ## 🏗️ System Architecture
 
 ```
@@ -13,11 +23,25 @@ Python Script (main.py)
     ↓
 MQTT Broker (Mosquitto)
     ↓
-n8n Workflow Automation
+Node-RED Workflow Automation
     ↓
 InfluxDB Time-Series Database
     ↓
 Grafana Dashboard Visualization
+
+--- AI-Powered Query System ---
+
+Telegram Bot (@ictagri2025_bot)
+    ↓
+Node-RED
+    ↓
+Ollama AI (Natural Language → Flux Query)
+    ↓
+InfluxDB Query
+    ↓
+Ollama AI (Process Results)
+    ↓
+Telegram Response
 ```
 
 ## 🔧 Hardware Requirements
@@ -32,7 +56,7 @@ Grafana Dashboard Visualization
 - **Python 3.13** - Sensor data collection
 - **Docker & Docker Compose** - Container orchestration
 - **Mosquitto MQTT** - Message broker
-- **n8n** - Workflow automation
+- **Node-RED** - Workflow automation
 - **InfluxDB 2.7** - Time-series database
 - **Grafana** - Data visualization
 
@@ -88,7 +112,7 @@ The script will:
 - Read DHT22 sensor every 2 seconds
 - Publish data to MQTT topic `sensors/dht22`
 - Display readings in console
-- Automatically send to n8n workflow
+- Automatically send to Node-RED flow via MQTT
 
 ### Auto-Start on Boot (systemd Service)
 
@@ -172,18 +196,19 @@ sudo systemctl disable agri-sensor.service
 |---------|-----|-------------|
 | **Grafana** | http://192.168.10.6:3000 | admin / admin |
 | **InfluxDB** | http://192.168.10.6:8086 | admin / adminpassword |
-| **n8n** | http://192.168.10.6:5678 | - |
+| **Node-RED** | http://192.168.10.6:1880 | - |
 | **MQTT** | mqtt://192.168.10.6:1883 | No auth |
 
 ### Importing Configuration
 
-**n8n Workflow:**
+**Node-RED Flow:**
 ```bash
-# Import workflow via UI:
-# 1. Open n8n at http://192.168.10.6:5678
-# 2. Click "Add workflow" → "Import from file"
-# 3. Select resources/n8n-agri-class.json
-# 4. Activate the workflow (toggle ON)
+# Import flow via UI:
+# 1. Open Node-RED at http://192.168.10.6:1880
+# 2. Menu (☰) → Import
+# 3. Select file: resources/nodered-flow.json
+# 4. Click Import
+# 5. Deploy the flow
 ```
 
 **Grafana Dashboard:**
@@ -214,24 +239,25 @@ The Python script reads DHT22 sensor and publishes JSON data:
 }
 ```
 
-### 2. n8n Workflow
+### 2. Node-RED Flow
 
-**Workflow Structure:**
+**Flow Structure:**
 ```
-MQTT Trigger → Code (Python) → HTTP Request (InfluxDB)
+MQTT In → Function → InfluxDB Out
 ```
 
-![n8n Workflow](images/n8n.png)
+![Node-RED Flow](images/nodered.png)
 
-**Code Node (Python):**
-- Parses MQTT message
+**Function Node:**
+- Parses MQTT JSON message
 - Converts timestamp to nanoseconds
-- Formats data as InfluxDB Line Protocol
+- Formats data for InfluxDB
 
-**HTTP Request Node:**
-- Sends data to InfluxDB API
-- Endpoint: `http://influxdb:8086/api/v2/write`
-- Method: POST with Line Protocol format
+**InfluxDB Out Node:**
+- Writes data to InfluxDB
+- Organization: `myorg`
+- Bucket: `sensors`
+- Measurement: `dht22`
 
 ### 3. InfluxDB Storage
 
@@ -250,6 +276,83 @@ MQTT Trigger → Code (Python) → HTTP Request (InfluxDB)
 - Gauge for current temperature reading
 - Gauge for current humidity reading
 - Real-time updates every 5 seconds
+
+### 5. AI-Powered Telegram Bot 🤖
+
+**Bot Username:** `@ictagri2025_bot`
+
+**Overview:**
+The system includes an intelligent Telegram bot that allows you to query sensor data using natural language. The bot uses **Ollama AI** to understand your request, generate appropriate Flux queries, retrieve data from InfluxDB, and present the results in a human-readable format.
+
+**How It Works:**
+
+```
+User Message (Telegram)
+    ↓
+Node-RED Telegram Receiver
+    ↓
+Ollama AI (Convert to Flux Query)
+    ↓
+InfluxDB Query Execution
+    ↓
+Ollama AI (Format Results)
+    ↓
+Telegram Response to User
+```
+
+**Example Requests:**
+
+```
+• Average temperature last 3 hours
+• Current humidity
+• Maximum temperature today
+• Min and average humidity today
+• Temperature trend in the last 6 hours
+• Show me humidity data from yesterday
+• What's the highest temperature this week?
+```
+
+**Setup:**
+
+1. **Start conversation with bot:**
+   - Open Telegram
+   - Search: `@ictagri2025_bot`
+   - Click **Start** or send `/start`
+
+2. **Send natural language queries:**
+   - Type your question in plain English
+   - Bot will automatically interpret and fetch data
+   - Receive formatted response with sensor readings
+
+**Technical Flow:**
+
+![Node-RED Telegram Flow](images/nodered.png)
+
+**Node-RED Flow Components:**
+- **Telegram Receiver Node**: Listens for incoming messages
+- **Ollama Prompt Node**: Converts natural language to Flux query
+- **HTTP Request Node**: Executes query against InfluxDB
+- **Ollama Analysis Node**: Formats query results into readable text
+- **Telegram Sender Node**: Sends response back to user
+
+**Ollama Configuration:**
+- **Model**: `qwen2.5:7b-instruct`
+- **Location**: Installed on external lab server (not on Raspberry Pi)
+- **Reason**: Raspberry Pi has limited model support (tinyllama) which cannot generate accurate Flux queries. The qwen2.5:7b-instruct model provides better natural language understanding and query generation.
+- **Task 1**: Natural Language → Flux Query generation
+- **Task 2**: Query results → Human-readable summary
+- **Connection**: Node-RED connects to Ollama server via HTTP API
+
+**Telegram Bot Example:**
+
+![Telegram Bot in Action](images/telegram.png)
+
+**Benefits:**
+- ✅ No need to learn Flux query language
+- ✅ Access data anywhere via Telegram
+- ✅ AI-powered contextual responses
+- ✅ Natural conversation interface
+- ✅ Real-time data access from mobile device
 
 ## 🔍 Querying Data
 
@@ -312,14 +415,17 @@ python -c "import board; import adafruit_dht; dht = adafruit_dht.DHT22(board.D4)
 ### Data Not Appearing in InfluxDB
 
 ```bash
-# Check n8n workflow status
-# Ensure workflow is Active (toggle ON)
+# Check Node-RED flow status
+# Ensure flow is Deployed
 
-# Check n8n execution logs
-docker compose logs -f n8n
+# Check Node-RED logs
+docker compose logs -f nodered
 
 # Verify MQTT messages
 docker exec -it mosquitto mosquitto_sub -h localhost -t "sensors/dht22" -v
+
+# Check Node-RED debug panel
+# Open http://192.168.10.6:1880 and check Debug tab
 ```
 
 ### Grafana Dashboard Not Showing Data
@@ -344,10 +450,10 @@ from(bucket: "sensors")
 ├── main.py                          # Main sensor reading script
 ├── requirements.txt                 # Python dependencies
 ├── docker-compose.yml               # Docker services configuration
+├── Dockerfile                       # Custom Node-RED image
 ├── README.md                        # This documentation
-├── README_DOCKER.md                 # Docker setup guide
 ├── resources/
-│   ├── n8n-agri-class.json         # n8n workflow export
+│   ├── nodered-flow.json           # Node-RED flow export
 │   └── grafana-dashboard.json      # Grafana dashboard export
 ├── mosquitto/
 │   └── config/
@@ -366,7 +472,7 @@ docker compose restart
 # Restart specific service
 docker compose restart grafana
 docker compose restart influxdb
-docker compose restart n8n
+docker compose restart nodered
 ```
 
 ### Backup Data
@@ -411,7 +517,7 @@ This project demonstrates:
 - ✅ IoT sensor integration with Raspberry Pi
 - ✅ Real-time data collection and processing
 - ✅ Message broker implementation (MQTT)
-- ✅ Workflow automation with n8n
+- ✅ Workflow automation with Node-RED
 - ✅ Time-series database usage
 - ✅ Data visualization and monitoring
 - ✅ Containerized microservices architecture
@@ -433,7 +539,7 @@ This project is created for educational purposes as part of the ICT Agri Exercis
 - Adafruit for DHT22 sensor libraries
 - InfluxData for time-series database
 - Grafana Labs for visualization platform
-- n8n.io for workflow automation
+- Node-RED for workflow automation
 
 ---
 
