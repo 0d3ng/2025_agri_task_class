@@ -70,6 +70,38 @@ curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
 sudo usermod -aG docker $USER
 
+# Configure Docker DNS for internet connectivity
+# This is required for containers to access external services (Telegram API, etc.)
+sudo nano /etc/docker/daemon.json
+```
+
+**Add the following configuration** (replace with your WiFi gateway IP):
+
+```json
+{
+  "dns": ["192.168.10.1"]
+}
+```
+
+**Restart Docker and verify connectivity:**
+
+```bash
+# Restart Docker daemon
+sudo systemctl restart docker
+
+# Test DNS resolution
+docker run --rm busybox nslookup google.com
+
+# Test internet connectivity
+docker run --rm busybox ping -c 2 google.com
+```
+
+> **Note**: The IP `192.168.10.1` is the WiFi gateway. If you have a different gateway, check with:
+> ```bash
+> ip route | grep default
+> ```
+
+```bash
 # Install Python virtual environment
 python3 -m venv ~/.venvs/agri_task
 source ~/.venvs/agri_task/bin/activate
