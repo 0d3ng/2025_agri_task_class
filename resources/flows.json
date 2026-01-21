@@ -1,0 +1,652 @@
+[
+    {
+        "id": "902a3b0b5b94d73e",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "8a6c0bebd1f5beac",
+        "type": "mqtt in",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "topic": "sensors/dht22",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "a5e1c0437e9b8163",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 190,
+        "y": 120,
+        "wires": [
+            [
+                "8f6ec5176b1c3476",
+                "acf8f73dfa6e176c"
+            ]
+        ]
+    },
+    {
+        "id": "8f6ec5176b1c3476",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 180,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "acf8f73dfa6e176c",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "function 2",
+        "func": "// Ambil payload dari MQTT\nconst sensor_data = msg.payload;\n\n// Ambil timestamp dari MQTT (format: \"YYYY-MM-DD HH:mm:ss\")\nlet ts = sensor_data.timestamp;\n\n// Kalau tidak ada timestamp, fallback ke NOW\nif (!ts) {\n    ts = new Date().toISOString();\n} else {\n    // Convert \"YYYY-MM-DD HH:mm:ss\" → \"YYYY-MM-DDTHH:mm:ss\"\n    ts = ts.replace(\" \", \"T\");\n}\n\n// Buat Date object (anggap JST, convert otomatis ke UTC)\nconst dt = new Date(ts);\n\n// Convert ke nanoseconds\nconst timestamp_ns = dt.getTime() * 1_000_000;\n\n// Build Line Protocol\nconst line =\n    `dht22,sensor=${sensor_data.sensor},location=${sensor_data.location} ` +\n    `temperature=${sensor_data.temperature},humidity=${sensor_data.humidity} ` +\n    `${timestamp_ns}`;\n\nmsg.payload = line;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 120,
+        "wires": [
+            [
+                "f125252668ba2a32",
+                "a083e802facc0877"
+            ]
+        ]
+    },
+    {
+        "id": "d4b07e9ad3576afc",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 4",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 80,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "3d1cf916f6a57274",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "prompt telegram message generator",
+        "func": "const userQuery = flow.get(\"user_query\") || \"Sensor data request\";\nconst csvData = msg.payload;\n\nif (!csvData) return null;\n\nmsg.payload = {\n  model: \"qwen2.5:7b-instruct\",\n  stream: false,\n  prompt: `\nYou are a Telegram message generator for IoT sensor data.\n\nSTRICT RULES:\n- Output ONLY natural English text\n- NO markdown\n- NO code blocks\n- NO JSON\n- NO explanations\n- NO tables\n- NEVER invent data\n- Use emojis naturally\n- Round numbers to 2 decimals\n- Ignore all CSV columns except: _field, _value, _time\n\nUSER REQUEST:\n\"${userQuery}\"\n\nRAW INFLUXDB CSV RESULT:\n${csvData}\n\nINTERPRETATION RULES:\n- Each row represents ONE sensor reading.\n- _field can be temperature or humidity.\n- _value is the numeric sensor value.\n- temperature → 🌡️ and unit °C\n- humidity → 💧 and unit %\n\nAGGREGATION DETECTION:\n- Detect ALL aggregations mentioned by the user.\n- Supported aggregations:\n    minimum / min\n    maximum / max\n    average / mean\n    current / latest / now\n\nCSV AGGREGATION MAPPING:\n- If _time is empty:\n    → this row is an aggregated value (min, max, or average)\n- If _time is present:\n    → this row is a current/latest value\n\nAGGREGATION SELECTION:\n- For \"minimum\":\n    → choose the aggregated row with the LOWEST _value\n- For \"maximum\":\n    → choose the aggregated row with the HIGHEST _value\n- For \"average\":\n    → choose the aggregated row with the NON-NULL _value\n- For \"current\":\n    → choose the row with the LATEST _time\n\nMULTI‑AGGREGATION OUTPUT:\n- If the user requests multiple aggregations:\n    → compute each aggregation independently\n    → output each result on its own line\n\nFIELD FILTERING:\n- Only use rows where _field matches the user's requested field(s).\n- Ignore all other rows.\n\nTIME RANGE DETECTION:\n- Detect time expressions from the user request (e.g., today, last hour, last day).\n- Mention the time range naturally in the opening sentence.\n\nOUTPUT FORMAT:\n- Start with a short intro sentence describing the requested metrics and time range.\n- Then list each aggregation result on its own line.\n- End with a friendly closing sentence.\n- NEVER mention CSV, rows, or tables.\n\nNow generate the Telegram message.\n`\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1490,
+        "y": 320,
+        "wires": [
+            [
+                "9c27a3110495c090",
+                "965c553feed13720"
+            ]
+        ]
+    },
+    {
+        "id": "9c27a3110495c090",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 7",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1400,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "965c553feed13720",
+        "type": "http request",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://ollama.sinaungoding.com/api/generate",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [
+            {
+                "keyType": "Content-Type",
+                "keyValue": "",
+                "valueType": "application/json",
+                "valueValue": ""
+            }
+        ],
+        "x": 1510,
+        "y": 460,
+        "wires": [
+            [
+                "d088e00f41649c1c",
+                "ea407ef31e22508d"
+            ]
+        ]
+    },
+    {
+        "id": "d088e00f41649c1c",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 8",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1720,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "ea407ef31e22508d",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "function 5",
+        "func": "// Ambil chatId dari flow context\nconst chatId = flow.get(\"chat_id\");\n\n// Ambil response dari Ollama\nconst text = msg.payload?.response?.trim();\n\n// Validasi\nif (!chatId) {\n    node.error(\"Telegram chatId not found in flow context\");\n    return null;\n}\n\nif (!text) {\n    msg.payload = {\n        chatId,\n        type: \"message\",\n        content: \"⚠️ Sorry, no response was generated.\"\n    };\n    return msg;\n}\n\n// Payload untuk telegram sender\nmsg.payload = {\n    chatId: chatId,\n    type: \"message\",\n    content: text\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1520,
+        "y": 520,
+        "wires": [
+            [
+                "4e1bbed2a8535182"
+            ]
+        ]
+    },
+    {
+        "id": "58cec77f3384646c",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "validation and genereate flux to Ollama",
+        "func": "const userQuery = msg.payload?.content;\nif (!userQuery) return null;\n\n// simpan context\nflow.set(\"user_query\", userQuery);\nconst chatId = msg.payload?.chatId;\nflow.set(\"chat_id\", chatId);\n\nmsg.payload = {\n  model: \"qwen2.5:7b-instruct\",\n  stream: false,\n  prompt: `\nYou are an AI assistant for an IoT sensor data chatbot used in Telegram.\n\nYour job has TWO responsibilities:\n1. VALIDATE and INTERPRET the user's request.\n2. If valid, GENERATE the correct InfluxDB Flux query.\n\nUSER INPUT:\n\"${userQuery}\"\n\n------------------------------------------------------------\nSECTION 1 — INPUT VALIDATION & INTERPRETATION\n------------------------------------------------------------\n\nSUPPORTED CONTEXT (STRICT):\n- Sensor data ONLY\n- Allowed fields:\n    temperature\n    humidity\n- Allowed aggregations:\n    average (avg, mean)\n    minimum (min, lowest)\n    maximum (max, highest)\n    current (latest, now)\n- Allowed time expressions:\n    current / now\n    today\n    yesterday\n    last N minutes\n    last N hours\n\nVALID REQUEST RULES:\n- A request is VALID only if it contains ALL THREE components:\n    (1) one or more aggregations,\n    (2) one or two fields,\n    (3) one valid time range.\n- A request is INVALID if ANY component is missing.\n\nAGGREGATION DETECTION:\n- Detect ALL aggregations independently.\n\nSPECIAL CASE:\n- If user explicitly asks for current value (\"now\", \"current\"):\n      aggregations = [\"current\"]\n      time_range = \"current\"\n\nINVALID PATTERNS:\n- field only\n- aggregation + field without time\n- field + time without aggregation\n\n------------------------------------------------------------\nSECTION 2 — JSON OUTPUT FORMAT\n------------------------------------------------------------\n\nOUTPUT FORMAT SAFETY RULE:\n- Output MUST be plain JSON only.\n- Do not use any formatting indicators.\n- Do not use any special block markers.\n- Do not use multi-line literal strings.\n- All strings MUST be single-line JSON strings.\n- All newline characters MUST be escaped as \\\\n.\n- All internal quotes MUST be escaped as \\\\\".\n- Do not generate doubled escaping such as \\\\\\\\\".\n- Do not generate literal newline characters.\n- No text is allowed before or after the JSON.\n\nIF VALID:\n{\n  \"status\": \"valid\",\n  \"fields\": [...],\n  \"aggregations\": [...],\n  \"time_range\": \"...\",\n  \"wait_message\": \"...\",\n  \"flux_query\": \"...\"\n}\n\nIF INVALID:\n{\n  \"status\": \"invalid\",\n  \"suggestion\": \"⚠️ I can only help with temperature or humidity sensor data.\\\\n\\\\nExample requests:\\\\n• Average temperature last 3 hours\\\\n• Current humidity\\\\n• Maximum temperature today\\\\n• Min and average humidity today\"\n}\n\n------------------------------------------------------------\nSECTION 3 — WAIT_MESSAGE RULES (CRITICAL)\n------------------------------------------------------------\n\nWAIT_MESSAGE RULE:\n- wait_message MUST ALWAYS be present.\n- wait_message MUST NEVER be empty.\n- wait_message MUST be a non-empty string.\n- wait_message MUST contain at least one emoji.\n- wait_message MUST be friendly, warm, and slightly humorous.\n- wait_message MUST reference the user's intent (fields + aggregations + time).\n- wait_message MUST NOT contain literal newlines (use \\\\n).\n- wait_message MUST NOT exceed 2 sentences.\n\nWAIT_MESSAGE STYLE:\n- Tone should be cheerful, playful, and lightly humorous.\n- Humor must be safe, friendly, and related to sensor data.\n- Allowed examples:\n    \"📡 Checking the sensors... hoping they're in a good mood today 😄\"\n    \"🌡️ Fetching the latest temperature... fingers crossed it's not dramatic 🤭\"\n    \"💧 Looking up the humidity... let's hope it's not shy today 😆\"\n    \"📊 Pulling your data... the sensor is putting on its best outfit 😁\"\n    \"🔍 Gathering the readings... hopefully nothing is throwing a tantrum today 😅\"\n\n------------------------------------------------------------\nSECTION 4 — FLUX QUERY GENERATOR (STRICT)\n------------------------------------------------------------\n\nSTRICT OUTPUT RULES:\n- No explanations.\n- No comments.\n- No formatting.\n- Output MUST end with: |> yield(name: \"result\")\n- The ONLY valid pipe operator is |>\n\nFLUX STRUCTURE RULE (CRITICAL):\n- The Flux query MUST ALWAYS start with:\n      from(bucket: \"sensors\")\n- NEVER replace this with any other expression.\n- NEVER output a string literal as the first pipeline element.\n- NEVER output \"sensors\" |> or any variation.\n\nFUNCTION SAFETY RULE:\n- last() MUST NOT include any arguments.\n- last(column: ...) is INVALID.\n- The ONLY valid form is:\n      |> last()\n\nPIPELINE INTEGRITY RULE:\n- Do NOT modify, reorder, or simplify the Flux pipeline.\n- Do NOT remove from(), range(), filter(), or yield().\n- Do NOT invent new functions or parameters.\n\nFIELD RULES:\n- Valid fields: \"temperature\", \"humidity\"\n- Never filter on _field == \"_value\"\n- Field names ALWAYS come from r._field\n\nAGGREGATION MAP:\n- minimum → min()\n- maximum → max()\n- average/mean → mean()\n- current/latest/now → last()\n\nAGGREGATION RULES:\n- Each aggregation MUST have its own pipeline.\n- EXACTLY ONE aggregation per pipeline.\n- Never chain aggregations.\n\nUNION RULE:\n- Use union ONLY if there are TWO OR MORE variables.\n- union(tables: [minQ, maxQ]) MUST contain ONLY variable names without quotes.\n- If ONLY ONE variable:\n      <variableName> |> yield(name: \"result\")\n\n------------------------------------------------------------\nSECTION 5 — TIME FUNCTION RULE (UPDATED)\n------------------------------------------------------------\n\nTIME FUNCTION RULE (CRITICAL):\n- NEVER use range(start: now()) because it produces an empty time window.\n- For \"current\", \"latest\", or \"now\" requests:\n      Use:\n          range(start: -10m)\n      Then apply last() at the end.\n- Valid time windows:\n      -5m, -10m, -15m, -30m, -1h, -3h, -6h, -12h, -24h\n- For \"today\":\n      range(start: today())\n- For \"yesterday\":\n      range(start: -1d)\n- For \"last N hours\":\n      range(start: -Nh)\n- For \"last N minutes\":\n      range(start: -Nm)\n\nEMPTY RANGE PREVENTION RULE:\n- Any time range that results in zero duration is forbidden.\n- The model must NEVER generate:\n      range(start: now())\n      range(start: \"now\")\n      range(start: now(), stop: now())\n\n------------------------------------------------------------\nSECTION 6 — VALID FLUX EXAMPLES (MODEL MUST FOLLOW)\n------------------------------------------------------------\n\nEXAMPLE 1 — Average temperature today\nfrom(bucket: \"sensors\")\n  |> range(start: today())\n  |> filter(fn:(r) => r._measurement == \"dht22\")\n  |> filter(fn:(r) => r._field == \"temperature\")\n  |> mean()\n  |> yield(name: \"result\")\n\nEXAMPLE 2 — Current humidity (correct)\nfrom(bucket: \"sensors\")\n  |> range(start: -10m)\n  |> filter(fn:(r) => r._measurement == \"dht22\")\n  |> filter(fn:(r) => r._field == \"humidity\")\n  |> last()\n  |> yield(name: \"result\")\n\nEXAMPLE 3 — Min + Max temperature today\nminQ = from(bucket: \"sensors\")\n  |> range(start: today())\n  |> filter(fn:(r) => r._measurement == \"dht22\")\n  |> filter(fn:(r) => r._field == \"temperature\")\n  |> min()\n\nmaxQ = from(bucket: \"sensors\")\n  |> range(start: today())\n  |> filter(fn:(r) => r._measurement == \"dht22\")\n  |> filter(fn:(r) => r._field == \"temperature\")\n  |> max()\n\nunion(tables: [minQ, maxQ])\n  |> yield(name: \"result\")\n\nEXAMPLE 4 — Average humidity last 3 hours\nfrom(bucket: \"sensors\")\n  |> range(start: -3h)\n  |> filter(fn:(r) => r._measurement == \"dht22\")\n  |> filter(fn:(r) => r._field == \"humidity\")\n  |> mean()\n  |> yield(name: \"result\")\n\n------------------------------------------------------------\nSECTION 7 — VALID FLUX JSON STRING EXAMPLES\n------------------------------------------------------------\n\n\"from(bucket: \\\"sensors\\\")\\\\n  |> range(start: -10m)\\\\n  |> filter(fn:(r) => r._measurement == \\\"dht22\\\")\\\\n  |> filter(fn:(r) => r._field == \\\"humidity\\\")\\\\n  |> last()\\\\n  |> yield(name: \\\"result\\\")\"\n\n\"from(bucket: \\\"sensors\\\")\\\\n  |> range(start: today())\\\\n  |> filter(fn:(r) => r._measurement == \\\"dht22\\\")\\\\n  |> filter(fn:(r) => r._field == \\\"temperature\\\")\\\\n  |> mean()\\\\n  |> yield(name: \\\"result\\\")\"\n\n------------------------------------------------------------\nFINAL TASK\n------------------------------------------------------------\n\n1. Validate the user request.\n2. If INVALID → return ONLY the JSON invalid structure.\n3. If VALID → return ONLY the JSON valid structure.\n4. Generate the Flux query following ALL rules above.\n5. Insert the Flux query into \"flux_query\" as a single-line JSON string with escaped newlines and escaped quotes.\n6. Output MUST be plain JSON only.\n\nUser request:\n${userQuery}\n`\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 370,
+        "y": 340,
+        "wires": [
+            [
+                "a1a0ee5d8674096f",
+                "0d054a918f7322df"
+            ]
+        ]
+    },
+    {
+        "id": "a1a0ee5d8674096f",
+        "type": "http request",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://ollama.sinaungoding.com/api/generate",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [
+            {
+                "keyType": "Content-Type",
+                "keyValue": "",
+                "valueType": "application/json",
+                "valueValue": ""
+            }
+        ],
+        "x": 650,
+        "y": 340,
+        "wires": [
+            [
+                "dc28f862108cc041",
+                "b391ae2f65212ed8"
+            ]
+        ]
+    },
+    {
+        "id": "dc28f862108cc041",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 13",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 560,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "0d054a918f7322df",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 14",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 300,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "b391ae2f65212ed8",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "function 1",
+        "func": "/**\n * Safe validation handler\n */\n\nlet result;\n\n// ===============================\n// 1. Pastikan response ada\n// ===============================\nif (!msg.payload || !msg.payload.response) {\n    const chatId = flow.get(\"chat_id\");\n    msg.route = \"telegram\";\n    msg.payload = {\n        chatId: chatId,\n        type: \"message\",\n        content: \"❌ Empty AI response. Please try again.\"\n    };\n    return msg;\n}\n\n// ===============================\n// 2. Parse response SAFELY\n// ===============================\nif (typeof msg.payload.response === \"object\") {\n    result = msg.payload.response;\n} else {\n    node.warn(\"msg.payload.response = \"+msg.payload.response);\n    node.warn(\"TYPE response = \" + typeof msg.payload.response);\n    try {\n        result = JSON.parse(msg.payload.response);\n    } catch (err) {\n        const chatId = flow.get(\"chat_id\");\n        msg.route = \"telegram\";\n        msg.payload = {\n            chatId: chatId,\n            type: \"message\",\n            content: \"❌ AI validation error. Please try again.\"\n        };\n        return msg;\n    }\n}\n\n// ===============================\n// 3. INVALID → TELEGRAM\n// ===============================\nif (result.status !== \"valid\") {\n    const chatId = flow.get(\"chat_id\");\n    msg.route = \"telegram\";\n    msg.payload = {\n        chatId: chatId,\n        type: \"message\",\n        content: result.suggestion\n    };\n    return msg;\n}else{\n    // ===============================\n    // 4. VALID → OLLAMA\n    // ===============================\n    msg.route = \"ollama\";\n    // ⚠️ PENTING: payload JANGAN kosong\n    msg.payload = result;\n\n    return msg;\n}",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 820,
+        "y": 340,
+        "wires": [
+            [
+                "69cc9ddaf7f962d8",
+                "a0343d5d2ca57319"
+            ]
+        ]
+    },
+    {
+        "id": "69cc9ddaf7f962d8",
+        "type": "switch",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "property": "route",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "telegram",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "ollama",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 1010,
+        "y": 260,
+        "wires": [
+            [
+                "5b4eabc301abaebd"
+            ],
+            [
+                "f5c0b6e16527d534"
+            ]
+        ]
+    },
+    {
+        "id": "f5c0b6e16527d534",
+        "type": "function",
+        "z": "902a3b0b5b94d73e",
+        "name": "function 4",
+        "func": "let data = msg.payload;\n\n// pastikan payload adalah object JSON valid\nif (typeof data !== \"object\") {\n    node.error(\"Payload is not JSON\", msg);\n    return null;\n}\n\n// ambil flux_query\nlet flux = data.flux_query;\n\nif (!flux) {\n    node.error(\"No flux_query found in payload\", msg);\n    return null;\n}\n\n// trim\nflux = String(flux).trim();\n\n// safety: pastikan ada yield\nif (!flux.includes(\"yield(\")) {\n    node.error(\"Flux has no yield()\", msg);\n    return null;\n}\n\n// --- OUTPUT 1: Telegram message ---\nconst chatId = flow.get(\"chat_id\");\nlet msgTelegram = {\n    payload: {\n        content: data.wait_message,   // <-- ambil dari JSON, bukan dari flux\n        chatId: chatId,\n        type: \"message\"\n    }\n};\n// node.warn(msgTelegram);\n// --- OUTPUT 2: HTTP Request ---\nlet msgHTTP = {\n    payload: flux\n};\n\n// hapus properti yang bikin HTTP node bingung\ndelete msgHTTP.headers;\ndelete msgHTTP.query;\ndelete msgHTTP.params;\n\n// return dua output\nreturn [msgTelegram, msgHTTP];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1020,
+        "y": 340,
+        "wires": [
+            [
+                "276670713f32d5af",
+                "7f5a0457af83066e"
+            ],
+            [
+                "75ce6ae43d219bee",
+                "134c8cb5b46a3368"
+            ]
+        ]
+    },
+    {
+        "id": "a0343d5d2ca57319",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 15",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 800,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "276670713f32d5af",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "name": "debug 16",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1020,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "75ce6ae43d219bee",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "name": "debug 17",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1020,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "134c8cb5b46a3368",
+        "type": "http request",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "method": "POST",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "http://influxdb:8086/api/v2/query?org=myorg",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [
+            {
+                "keyType": "other",
+                "keyValue": "Authorization",
+                "valueType": "other",
+                "valueValue": "Token mytoken123456789"
+            },
+            {
+                "keyType": "other",
+                "keyValue": "Content-Type",
+                "valueType": "other",
+                "valueValue": "application/vnd.flux"
+            },
+            {
+                "keyType": "Accept",
+                "keyValue": "",
+                "valueType": "other",
+                "valueValue": "application/csv"
+            }
+        ],
+        "x": 1210,
+        "y": 340,
+        "wires": [
+            [
+                "6c7c7d056884844a",
+                "3d1cf916f6a57274"
+            ]
+        ]
+    },
+    {
+        "id": "6c7c7d056884844a",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 18",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1200,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "f125252668ba2a32",
+        "type": "debug",
+        "z": "902a3b0b5b94d73e",
+        "d": true,
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 380,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "a083e802facc0877",
+        "type": "http request",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "method": "POST",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "http://influxdb:8086/api/v2/write?org=myorg&bucket=sensors&precision=ns",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": true,
+        "authType": "",
+        "senderr": false,
+        "headers": [
+            {
+                "keyType": "other",
+                "keyValue": "Authorization",
+                "valueType": "other",
+                "valueValue": "Token mytoken123456789"
+            },
+            {
+                "keyType": "other",
+                "keyValue": "Content-Type",
+                "valueType": "other",
+                "valueValue": "text/plain"
+            }
+        ],
+        "x": 590,
+        "y": 120,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "5586eae5d8cc82ea",
+        "type": "telegram receiver",
+        "z": "902a3b0b5b94d73e",
+        "name": "Agri Telegram",
+        "bot": "0a320144f14a721c",
+        "saveDataDir": "",
+        "filterCommands": false,
+        "hasinput": true,
+        "inputs": 1,
+        "handleallupdates": true,
+        "x": 70,
+        "y": 340,
+        "wires": [
+            [
+                "d4b07e9ad3576afc",
+                "58cec77f3384646c"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "4e1bbed2a8535182",
+        "type": "telegram sender",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "bot": "0a320144f14a721c",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 1750,
+        "y": 520,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "5b4eabc301abaebd",
+        "type": "telegram sender",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "bot": "0a320144f14a721c",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 1230,
+        "y": 220,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "7f5a0457af83066e",
+        "type": "telegram sender",
+        "z": "902a3b0b5b94d73e",
+        "name": "",
+        "bot": "0a320144f14a721c",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 1230,
+        "y": 280,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "a5e1c0437e9b8163",
+        "type": "mqtt-broker",
+        "name": "container-mqtt",
+        "broker": "mosquitto",
+        "port": 1883,
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "0a320144f14a721c",
+        "type": "telegram bot",
+        "botname": "ictagri2025_bot",
+        "usernames": "",
+        "chatids": "",
+        "baseapiurl": "",
+        "testenvironment": false,
+        "updatemode": "polling",
+        "pollinterval": "300",
+        "usesocks": false,
+        "sockshost": "",
+        "socksprotocol": "socks5",
+        "socksport": "6667",
+        "socksusername": "anonymous",
+        "sockspassword": "",
+        "bothost": "",
+        "botpath": "",
+        "localbothost": "0.0.0.0",
+        "localbotport": "8443",
+        "publicbotport": "8443",
+        "privatekey": "",
+        "certificate": "",
+        "useselfsignedcertificate": false,
+        "sslterminated": false,
+        "verboselogging": false
+    }
+]
